@@ -20,6 +20,8 @@ class RawArticle:
     html: str
     retrieved_at: datetime
     final_url: str
+    # Body published on another page than the article itself.
+    body_html: str = ""
 
 
 @dataclass(frozen=True)

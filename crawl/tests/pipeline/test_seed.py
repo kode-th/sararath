@@ -30,8 +30,7 @@ def test_seed_fields():
     seed_sources(session, "sources/sources.yaml")
     moac = session.scalar(select(Source).where(Source.slug == "moac"))
     assert moac is not None
-    assert moac.collector == "rss"
+    assert moac.collector == "moac"
     assert moac.category == "ข่าวสารเกษตร"
-    assert moac.feed_url is not None
-    assert moac.feed_url.startswith("https://")
+    assert moac.feed_url is None
     session.close()

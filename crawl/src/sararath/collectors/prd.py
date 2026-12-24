@@ -1,16 +1,18 @@
-"""PRD collector: ข่าวภาครัฐ articles from the prd.go.th CMS.
+"""PRD collector: ทันข่าว articles from the prd.go.th CMS.
 
 The site moved from ``www.prd.go.th`` (HTML cards, ``/th/content/category``
 paths) to a Next.js + Supabase CMS at the apex ``prd.go.th``. Article bodies are
 embedded in each article page's ``__NEXT_DATA__``; the listing comes from the
-CMS JSON API, which scopes content by the ``currentHost`` cookie.
+CMS JSON API, which scopes content by the ``currentHost`` cookie. Articles that
+the CMS imports from ``thainews.prd.go.th`` have only an image there, so their
+body comes from the original page.
 """
 
 from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 import httpx
 from selectolax.lexbor import LexborHTMLParser
@@ -24,8 +26,10 @@ BASE = "https://prd.go.th"
 LIST_API = f"{BASE}/api/article"
 ARTICLE_URL = f"{BASE}/main/article"
 IMAGE_BASE = "https://api-supabase.prd.softsq.com/storage/v1/object/public/cms-softsq"
-# CMS article group "ข่าวภาครัฐ" (Image group).
-GROUP_ID = "45c3c02d-a39e-44ed-b0f1-99fa7d83a065"
+# CMS article group "ทันข่าว". The former group, "ข่าวภาครัฐ", gets no new articles
+# since 2026-11-19; nearly all of its articles were in this group too.
+GROUP_ID = "3f6e9ad2-84af-4adc-9c53-efe5307fe579"
+NEWS_HOST = "thainews.prd.go.th"
 PAGE_SIZE = 20
 # The CMS API returns an empty list unless the request looks same-site.
 HEADERS = {"User-Agent": USER_AGENT, "Referer": f"{BASE}/main"}
@@ -85,6 +89,21 @@ def _next_data(html: str) -> dict:
         return {}
 
 
+def _page_props(html: str) -> dict:
+    return _next_data(html).get("props", {}).get("pageProps") or {}
+
+
+def _imported_from(html: str) -> str | None:
+    url = (_page_props(html).get("article") or {}).get("url") or ""
+    return url if urlsplit(url).hostname == NEWS_HOST else None
+
+
+def _news_body(html: str) -> str:
+    response = _page_props(html).get("response") or {}
+    # "news_detial" is the site's own spelling.
+    return (response.get("news_detial") or {}).get("detail") or ""
+
+
 def _image_urls(article: dict, gallery: object) -> tuple[str, ...]:
     names: list[str] = []
     cover = article.get("cover_image")
@@ -97,8 +116,8 @@ def _image_urls(article: dict, gallery: object) -> tuple[str, ...]:
     return tuple(f"{IMAGE_BASE}/{name}" for name in dict.fromkeys(names))
 
 
-def parse_article(html: str, url: str) -> ParsedArticle:
-    page = _next_data(html).get("props", {}).get("pageProps") or {}
+def parse_article(html: str, url: str, body_html: str = "") -> ParsedArticle:
+    page = _page_props(html)
     article = page.get("article") or {}
     article_id = article.get("id")
     if not article_id:
@@ -110,7 +129,7 @@ def parse_article(html: str, url: str) -> ParsedArticle:
         title=(article.get("name_thai") or "").strip(),
         summary="",
         body_text=strip_trailing_attribution(
-            html_to_text(article.get("detail_thai") or "")
+            html_to_text(body_html or article.get("detail_thai") or "")
         ),
         language=LANGUAGE,
         category=CATEGORY,
@@ -140,7 +159,18 @@ class PrdCollector:
             html=response.text,
             retrieved_at=datetime.now(timezone.utc),
             final_url=str(response.url),
+            body_html=await self._imported_body(response.text),
         )
 
+    async def _imported_body(self, html: str) -> str:
+        url = _imported_from(html)
+        if url is None:
+            return ""
+        try:
+            response = await http_fetch(self._client, url, {"User-Agent": USER_AGENT})
+        except (TimeoutError, httpx.HTTPError):
+            return ""  # keep the headline; a later crawl fills in the body
+        return _news_body(response.text) if response.status_code == 200 else ""
+
     def parse(self, raw: RawArticle) -> ParsedArticle:
-        return parse_article(raw.html, raw.final_url or raw.url)
+        return parse_article(raw.html, raw.final_url or raw.url, raw.body_html)

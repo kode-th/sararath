@@ -92,7 +92,7 @@ Ownership: `crawl/` writes all four tables. `api/` reads `sources`, `articles`, 
 ### Write path (crawl)
 
 1. Scheduler picks due sources: `now - last_success_at >= crawl_interval_minutes` (`crawl/src/sararath/pipeline/scheduler.py`).
-2. `run_crawl` dispatches to the source's collector (thaigov/prd dedicated, moac/rd generic RSS), fetches and parses pages (`runner.py`).
+2. `run_crawl` dispatches to the source's collector (thaigov/prd/moac dedicated, rd generic RSS), fetches and parses pages (`runner.py`).
 3. `filter_broken_attachments` drops image URLs that do not resolve; `ingest` normalizes and dedupes in-process (`pipeline/ingest.py`, `domain/`).
 4. `_store_articles` collapses same-story rows, updates `last_seen_at` on known rows, and inserts fresh ones; raw HTML/JSON is saved under `raw/` for prd/thaigov.
 5. A `CollectorRun` row is written (status `ok` or `error`), and `last_success_at` / `last_error` update on the Source.

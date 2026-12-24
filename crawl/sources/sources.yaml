@@ -24,8 +24,8 @@ sources:
     name_en: Ministry of Agriculture and Cooperatives
     agency_type: ministry
     homepage_url: https://www.moac.go.th
-    feed_url: https://www.moac.go.th/all_rss/news-type-382791791792-382791791792.xml
-    collector: rss
+    feed_url: null
+    collector: moac
     category: ข่าวสารเกษตร
     enabled: true
     crawl_interval_minutes: 120

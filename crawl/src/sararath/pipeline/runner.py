@@ -6,7 +6,7 @@ import asyncio
 import hashlib
 import uuid
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -15,11 +15,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from sararath.clock import naive_utc, utcnow
+from sararath.collectors import moac
 from sararath.collectors.base import ParsedArticle
 from sararath.collectors.http import ROBOTS_OVERRIDES
 from sararath.collectors.http import USER_AGENT
 from sararath.collectors.http import fetch as http_fetch
-from sararath.collectors.moac import parse_article
 from sararath.collectors.prd import PrdCollector
 from sararath.collectors.rss import FeedConfig, RssCollector, parse_feed
 from sararath.collectors.thaigov import ThaigovCollector
@@ -41,10 +41,6 @@ class CrawlResult:
 
 EXT_HTML = ".html"
 EXT_JSON = ".json"
-
-# Sources whose feed lacks the article body; fetch the page for recent items.
-RECENT_ENRICH = {"moac"}
-RECENT_WINDOW = timedelta(days=14)
 
 
 def raw_path_for(slug: str, url: str, day: str, ext: str) -> Path:
@@ -85,33 +81,26 @@ async def _collect_rss(source: Source) -> list[tuple[ParsedArticle, str | None, 
     collector = RssCollector(config)
     raw = await collector.fetch_raw()
     articles = parse_feed(raw.html, config)
-    if source.slug in RECENT_ENRICH:
-        articles = await _enrich_recent(articles)
     return [(a, None, EXT_HTML) for a in articles]
 
 
-async def _enrich_recent(articles: list[ParsedArticle]) -> list[ParsedArticle]:
-    """Fill in body + gallery for recently published feed items (new articles)."""
-    cutoff = naive_utc(utcnow() - RECENT_WINDOW)
-    enriched = list(articles)
+async def _collect_moac() -> list[tuple[ParsedArticle, str | None, str]]:
+    headers = {"User-Agent": USER_AGENT}
+    out: list[tuple[ParsedArticle, str | None, str]] = []
     async with httpx.AsyncClient() as client:
-        for index, article in enumerate(articles):
-            if article.published_at is None:
-                continue
-            published = naive_utc(article.published_at)
-            if published < cutoff:
-                continue
+        listing = await http_fetch(client, moac.LIST_URL, headers)
+        listing.raise_for_status()
+        for article in moac.parse_list(listing.text):
             try:
-                response = await http_fetch(
-                    client, article.canonical_url, {"User-Agent": USER_AGENT}
-                )
-                response.raise_for_status()
-            except Exception:
+                page = await http_fetch(client, article.canonical_url, headers)
+            except (TimeoutError, httpx.HTTPError):
                 continue
-            body, images = parse_article(response.text, str(response.url))
-            if body:
-                enriched[index] = replace(article, body_text=body, attachments=images)
-    return enriched
+            if page.status_code != 200:
+                continue
+            body, images = moac.parse_article(page.text, str(page.url))
+            full = replace(article, body_text=body, attachments=images)
+            out.append((full, None, EXT_HTML))
+    return out
 
 
 async def _collect(source: Source) -> list[tuple[ParsedArticle, str | None, str]]:
@@ -119,6 +108,8 @@ async def _collect(source: Source) -> list[tuple[ParsedArticle, str | None, str]
         return await _collect_thaigov()
     if source.collector == "prd":
         return await _collect_prd()
+    if source.collector == "moac":
+        return await _collect_moac()
     if source.collector == "rss":
         return await _collect_rss(source)
     raise SystemExit(f"error: collector {source.collector!r} not implemented")
