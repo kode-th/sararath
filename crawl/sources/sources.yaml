@@ -8,6 +8,7 @@ sources:
     collector: thaigov
     enabled: true
     crawl_interval_minutes: 60
+    max_quiet_days: 3
 
   - slug: prd
     name_th: กรมประชาสัมพันธ์
@@ -18,6 +19,7 @@ sources:
     collector: prd
     enabled: true
     crawl_interval_minutes: 60
+    max_quiet_days: 3
 
   - slug: moac
     name_th: กระทรวงเกษตรและสหกรณ์
@@ -29,6 +31,7 @@ sources:
     category: ข่าวสารเกษตร
     enabled: true
     crawl_interval_minutes: 120
+    max_quiet_days: 10
 
   - slug: rd
     name_th: กรมสรรพากร
@@ -40,3 +43,4 @@ sources:
     category: ข่าวประชาสัมพันธ์
     enabled: true
     crawl_interval_minutes: 120
+    max_quiet_days: 70

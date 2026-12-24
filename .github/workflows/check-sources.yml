@@ -1,0 +1,50 @@
+name: check-sources
+
+on:
+  schedule:
+    - cron: '30 2 * * *' # 09:30 in Bangkok
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: crawl/.python-version
+      - run: uv sync --no-dev
+        working-directory: crawl
+      - run: uv run python -m sararath check | tee "$RUNNER_TEMP/check.txt"
+        shell: bash # turns on pipefail, so a failed check fails the step
+        working-directory: crawl
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      - name: Tell Discord
+        if: failure()
+        env:
+          DISCORD_ERRORS_WEBHOOK_URL: ${{ secrets.DISCORD_ERRORS_WEBHOOK_URL }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [[ -z "$DISCORD_ERRORS_WEBHOOK_URL" ]]; then echo "::error::DISCORD_ERRORS_WEBHOOK_URL is not set"; exit 1; fi
+          # Only the report lines: a stack trace can hold connection details.
+          lines=$(sed -nE 's/^(stale|quiet) /• /p' "$RUNNER_TEMP/check.txt")
+          # Same embed as every kode post: packages/api/src/discord.ts in kode-th/sheaf.
+          jq -n --arg lines "${lines:-The check did not finish.}" --arg run "$RUN" '{
+            avatar_url: "https://sararath.fasu.dev/apple-touch-icon.png",
+            embeds: [{
+              author: {name: "📰 Sararath"},
+              title: "❌ News sources need attention",
+              url: $run,
+              description: $lines,
+              color: 15680580,
+              fields: [],
+              footer: {text: "kode · sources"},
+              timestamp: (now | todate)
+            }]
+          }' | curl -sS --fail-with-body -H 'Content-Type: application/json' -X POST "$DISCORD_ERRORS_WEBHOOK_URL" --data-binary @-

@@ -40,7 +40,7 @@ uv run python -m sararath seed
 uv run python -m sararath crawl --source prd          # one source
 uv run python -m sararath crawl-due                   # all due (respects intervals)
 uv run python -m sararath crawl-due --source rd       # restrict
-uv run python -m sararath check --max-age-hours 26    # exit 1 when stale
+uv run python -m sararath check --max-age-hours 26    # exit 1 when stale or quiet
 uv run python -m sararath export-legacy --date 2026-09-20 --out data.json
 uv run python -m sararath backfill-body --source moac  # re-fetch bodies (prd, moac); --single-line for long single-line only
 uv run python -m sararath dedupe-articles --source moac --dry-run  # drop duplicate rows
@@ -60,7 +60,7 @@ uv run python -m alembic upgrade head
 
 ## Collectors and cadence
 
-`sources/sources.yaml` defines each source and its `crawl_interval_minutes` (prd/thaigov 60, moac/rd 120). `crawl-due` crawls a source only when `now - last_success_at >= interval`, so a failure retries on the next tick. Collectors use `httpx` for fetch, `selectolax` (lexbor) for HTML, and `feedparser` for RSS.
+`sources/sources.yaml` defines each source and its `crawl_interval_minutes` (prd/thaigov 60, moac/rd 120). `crawl-due` crawls a source only when `now - last_success_at >= interval`, so a failure retries on the next tick. `max_quiet_days` is the longest normal gap between articles. `check` reports a source above it, because a list that stops changing still crawls without an error. `check-sources.yml` runs `check` once a day and posts problems to Discord. Collectors use `httpx` for fetch, `selectolax` (lexbor) for HTML, and `feedparser` for RSS.
 
 ## Crawling policy
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 from pathlib import Path
 
 from sararath.database import get_session
@@ -16,8 +17,8 @@ from sararath.maintenance.export_legacy import (
     write_export,
 )
 from sararath.pipeline.runner import run_crawl
-from sararath.pipeline.scheduler import due_sources, stale_sources
-from sararath.pipeline.seed import DEFAULT_PATH, seed_sources
+from sararath.pipeline.scheduler import due_sources, quiet_sources, stale_sources
+from sararath.pipeline.seed import DEFAULT_PATH, load_sources, seed_sources
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -38,7 +39,9 @@ def build_parser() -> argparse.ArgumentParser:
     crawl_due = sub.add_parser("crawl-due", help="Crawl enabled sources past interval")
     crawl_due.add_argument("--source", action="append", default=None)
 
-    check = sub.add_parser("check", help="Exit 1 when a source is stale")
+    check = sub.add_parser(
+        "check", help="Exit 1 when a source is stale or has no new articles"
+    )
     check.add_argument("--max-age-hours", type=int, default=26)
 
     backfill = sub.add_parser(
@@ -142,13 +145,30 @@ def _cmd_crawl_due(args: argparse.Namespace) -> int:
     return 1 if due and not ok else 0
 
 
+def _day(value: datetime | None) -> str:
+    return "the start" if value is None else f"{value:%Y-%m-%d}"
+
+
 def _cmd_check(args: argparse.Namespace) -> int:
+    limits = {
+        str(s["slug"]): int(s["max_quiet_days"])
+        for s in load_sources()
+        if "max_quiet_days" in s
+    }
     with get_session() as session:
         stale = stale_sources(session, args.max_age_hours)
+        quiet = quiet_sources(session, limits)
     for source in stale:
-        print(f"stale {source.slug}: last_success_at={source.last_success_at}")
-    print(f"check: stale={len(stale)} max_age_hours={args.max_age_hours}")
-    return 1 if stale else 0
+        since = _day(source.last_success_at)
+        print(f"stale {source.slug}: no successful crawl since {since}")
+    for slug, newest in quiet:
+        since, limit = _day(newest), limits[slug]
+        print(f"quiet {slug}: no new article since {since} (limit {limit} days)")
+    print(
+        f"check: stale={len(stale)} max_age_hours={args.max_age_hours} "
+        f"quiet={len(quiet)}"
+    )
+    return 1 if stale or quiet else 0
 
 
 def _cmd_backfill_body(args: argparse.Namespace) -> int:

@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+from datetime import datetime
 from types import SimpleNamespace
 
 from sararath import cli
@@ -89,3 +90,21 @@ def test_crawl_due_all_broken_sources_exit_one(monkeypatch):
 def test_crawl_due_nothing_due_exits_zero(monkeypatch):
     _fake_due(monkeypatch, {})
     assert cli._cmd_crawl_due(build_parser().parse_args(["crawl-due"])) == 0
+
+
+def _fake_check(monkeypatch, quiet: list) -> None:
+    monkeypatch.setattr(cli, "get_session", lambda: nullcontext())
+    monkeypatch.setattr(cli, "stale_sources", lambda session, hours: [])
+    monkeypatch.setattr(cli, "quiet_sources", lambda session, limits: quiet)
+
+
+def test_check_quiet_source_exits_one(monkeypatch, capsys):
+    _fake_check(monkeypatch, [("moac", datetime(2026, 11, 18, 9))])
+    assert cli._cmd_check(build_parser().parse_args(["check"])) == 1
+    out = capsys.readouterr().out
+    assert "quiet moac: no new article since 2026-11-18 (limit 10 days)\n" in out
+
+
+def test_check_healthy_exits_zero(monkeypatch):
+    _fake_check(monkeypatch, [])
+    assert cli._cmd_check(build_parser().parse_args(["check"])) == 0
