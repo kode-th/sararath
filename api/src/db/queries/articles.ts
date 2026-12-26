@@ -28,6 +28,12 @@ const articleColumns = {
   homepageUrl: sources.homepageUrl,
 };
 
+/** Lists carry only an excerpt, so a page does not pull every full body out of the database. */
+const listColumns = {
+  ...articleColumns,
+  bodyText: sql<string>`left(${articles.bodyText}, 600)`,
+};
+
 export interface ArticleFilters {
   source?: string;
   agency?: string;
@@ -103,7 +109,7 @@ export async function listArticleRows(
   ];
 
   return db
-    .select(articleColumns)
+    .select(listColumns)
     .from(articles)
     .innerJoin(sources, eq(articles.sourceId, sources.id))
     .where(and(...conditions))

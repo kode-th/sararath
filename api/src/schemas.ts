@@ -14,7 +14,9 @@ export const ArticleSchema = z.object({
   source: SourceRefSchema,
   title: z.string(),
   summary: z.string().nullable(),
-  body_text: z.string(),
+  body_text: z
+    .string()
+    .describe('Full text from the single-article endpoint; lists return the first 600 characters.'),
   category: z.string(),
   agency_name: z.string(),
   canonical_url: z.string(),

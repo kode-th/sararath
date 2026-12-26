@@ -8,6 +8,8 @@ See the [root README](../README.md) for the full project.
 
 `/v1/articles`, `/v1/articles/{article_id}`, `/v1/categories`, `/v1/suggest`, `/v1/sources`, `/v1/runs`, `/v1/health`. Interactive docs at `/docs` (Scalar); the OpenAPI document is served live at `/openapi.json` and can be downloaded from Scalar as JSON or YAML.
 
+Successful responses are cached on Cloudflare for one hour, except `/v1/health`. In article lists, `body_text` holds only the first 600 characters; `/v1/articles/{article_id}` returns the full text.
+
 ## Environment
 
 | Var            | Notes                                                                                                                 |
