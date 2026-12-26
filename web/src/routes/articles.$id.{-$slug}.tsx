@@ -84,6 +84,8 @@ export const Route = createFileRoute('/articles/$id/{-$slug}')({
     return {
       meta: [
         { title: `${pageTitle} · สาระรัฐ` },
+        // The text is a full copy of the agency's page, so search engines keep the original
+        { name: 'robots', content: 'noindex, follow' },
         { name: 'description', content: description },
         { property: 'og:title', content: article.title },
         { property: 'og:description', content: description },
